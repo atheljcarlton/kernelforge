@@ -1,0 +1,340 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#0b0d10">
+  <title>KernelForge — CUDA Kernel Search &amp; Verification Lab</title>
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <div class="shell">
+    <aside class="sidebar">
+      <div class="brand">
+        <span class="brand-mark" aria-hidden="true">KF</span>
+        <div>
+          <div class="brand-title">KernelForge</div>
+          <div class="brand-sub">CUDA SYSTEMS LAB · v0.3</div>
+        </div>
+      </div>
+
+      <nav class="nav" aria-label="Workspace sections">
+        <div class="nav-label">WORKSPACE</div>
+        <a href="#telemetry" class="nav-link active">Telemetry &amp; Scaling</a>
+        <a href="#search" class="nav-link">Kernel Search</a>
+        <a href="#holdout" class="nav-link">Holdout Evaluation</a>
+        <a href="#benchmarks" class="nav-link">Baseline Runs</a>
+        <a href="#environment" class="nav-link">Environment</a>
+      </nav>
+
+      <div class="sidebar-footer">
+        <div class="status-row">
+          <span class="dot" id="runtimeDot"></span>
+          <span id="runtimeState">Connecting…</span>
+        </div>
+        <div class="sidebar-note">Localhost only · 127.0.0.1<br>Statically compiled CUDA · No eval()</div>
+      </div>
+    </aside>
+
+    <main class="main">
+      <header class="topbar">
+        <div class="topbar-left">
+          <h1 class="page-title">SGEMM Autotuning &amp; Microarchitecture Lab</h1>
+          <span class="badge" id="deviceBadge">Detecting GPU…</span>
+        </div>
+        <div class="topbar-actions">
+          <select id="preset" aria-label="Benchmark preset">
+            <option value="quick">Preset: Quick (128–512)</option>
+            <option value="standard" selected>Preset: Standard (128–1024)</option>
+            <option value="large">Preset: Large (256–2048)</option>
+          </select>
+          <button id="runBtn" class="btn btn-primary">
+            <span id="runIcon">▶</span>
+            <span id="runText">Run Baseline</span>
+          </button>
+        </div>
+      </header>
+
+      <div class="container">
+        <!-- Hardware Telemetry & Key Metrics -->
+        <section id="telemetry" class="kpi-grid" aria-label="Key performance metrics">
+          <div class="kpi">
+            <div class="kpi-label">ACTIVE DEVICE</div>
+            <div class="kpi-val kpi-val-sm" id="gpuName">Detecting…</div>
+            <div class="kpi-sub" id="gpuMeta">CUDA runtime</div>
+          </div>
+          <div class="kpi">
+            <div class="kpi-label">LIVE TELEMETRY</div>
+            <div class="kpi-val kpi-val-sm mono" id="gpuClocks">—</div>
+            <div class="kpi-sub mono" id="gpuLoad">Clocks · Temp · Load</div>
+          </div>
+          <div class="kpi">
+            <div class="kpi-label">PEAK CUSTOM THROUGHPUT</div>
+            <div class="kpi-val mono"><span id="peak">—</span> <small>GF/s</small></div>
+            <div class="kpi-sub" id="peakSub">Best verified custom kernel</div>
+          </div>
+          <div class="kpi">
+            <div class="kpi-label">NUMERICAL GATE</div>
+            <div class="kpi-val mono" id="correctness">—</div>
+            <div class="kpi-sub">NaN-poisoned · cuBLAS + CPU FP64</div>
+          </div>
+        </section>
+
+        <!-- Scaling Chart + Kernel Family Reference -->
+        <section class="split-grid">
+          <div class="card">
+            <div class="card-head">
+              <div>
+                <div class="kicker">SCALING PROFILE</div>
+                <h2>Throughput by Matrix Dimension (FP32 GFLOP/s)</h2>
+              </div>
+              <div class="legend">
+                <span><i class="swatch swatch-naive"></i>Naive</span>
+                <span><i class="swatch swatch-tiled"></i>Fixed Tiled</span>
+                <span><i class="swatch swatch-winner"></i>Frozen Winner</span>
+                <span><i class="swatch swatch-cublas"></i>cuBLAS</span>
+              </div>
+            </div>
+            <div class="chart-box">
+              <canvas id="chart" role="img" aria-label="GFLOP/s throughput scaling across matrix sizes"></canvas>
+              <div id="chartEmpty" class="chart-empty">
+                <strong>No measurements loaded</strong>
+                <span>Run a baseline benchmark or holdout evaluation to populate the scaling curve.</span>
+              </div>
+            </div>
+            <div class="card-foot">
+              <span>Metric: 2N³ / median latency (FP32 SIMT)</span>
+              <span>Y: GFLOP/s · X: Matrix Dimension N</span>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-head">
+              <div>
+                <div class="kicker">AUDITABLE KERNEL FAMILIES</div>
+                <h2>50 Compiled Specializations</h2>
+              </div>
+            </div>
+            <div class="spec-list">
+              <div class="spec-item">
+                <span class="spec-tag tag-naive">01</span>
+                <div>
+                  <strong>Naive SGEMM</strong>
+                  <p>1 thread per output, uncached global inner loop.</p>
+                </div>
+              </div>
+              <div class="spec-item">
+                <span class="spec-tag tag-tiled">02</span>
+                <div>
+                  <strong>Shared Tiled Family (18 variants)</strong>
+                  <p>1×1 thread tile, BLOCK ∈ {8,16,32}, BK ∈ {8,16,32}, unroll ∈ {0,1}.</p>
+                </div>
+              </div>
+              <div class="spec-item">
+                <span class="spec-tag tag-winner">03</span>
+                <div>
+                  <strong>Register-Blocked Family (32 variants)</strong>
+                  <p>2D thread coarsening (BM, BN ∈ {64,128}, TM, TN ∈ {4,8}), bank-conflict-padded transposed As, strided LDS.128, optional float4 LDG/STG &amp; double buffering.</p>
+                </div>
+              </div>
+              <div class="spec-item">
+                <span class="spec-tag tag-cublas">04</span>
+                <div>
+                  <strong>NVIDIA cuBLAS Reference</strong>
+                  <p>Pedantic FP32 SIMT SGEMM (CUBLAS_PEDANTIC_MATH) + independent CPU FP64 spot-check.</p>
+                </div>
+              </div>
+            </div>
+            <div class="callout">
+              Every candidate runs with NaN-poisoned output buffers before validation, followed by in-process randomized interleaved blocks to compute 95% nonparametric bootstrap confidence intervals.
+            </div>
+          </div>
+        </section>
+
+        <!-- Autonomous Search Workspace -->
+        <section id="search" class="card section-gap">
+          <div class="card-head wrap">
+            <div>
+              <div class="kicker">CORRECTNESS-GATED AUTOTUNER</div>
+              <h2>Autonomous Configuration Search</h2>
+              <p class="muted">Measurement-driven surrogate + novelty search (or random baseline) over statically compiled CUDA variants.</p>
+            </div>
+            <div class="form-row">
+              <label>
+                <span>Family</span>
+                <select id="searchFamily">
+                  <option value="regtile" selected>Register-Tiled (32)</option>
+                  <option value="all">All Families (50)</option>
+                  <option value="shared">Shared Baseline (18)</option>
+                </select>
+              </label>
+              <label>
+                <span>Matrix N</span>
+                <select id="searchSize">
+                  <option value="256">256</option>
+                  <option value="512">512</option>
+                  <option value="1024" selected>1024</option>
+                  <option value="2048">2048</option>
+                </select>
+              </label>
+              <label>
+                <span>Budget</span>
+                <select id="searchBudget">
+                  <option value="4">4</option>
+                  <option value="8">8</option>
+                  <option value="12" selected>12</option>
+                  <option value="16">16</option>
+                  <option value="24">24</option>
+                  <option value="32">32</option>
+                </select>
+              </label>
+              <label>
+                <span>Policy</span>
+                <select id="searchPolicy">
+                  <option value="surrogate" selected>Surrogate</option>
+                  <option value="random">Random</option>
+                </select>
+              </label>
+              <label>
+                <span>Input Dist</span>
+                <select id="searchDist">
+                  <option value="uniform" selected>Uniform</option>
+                  <option value="normal">Normal</option>
+                  <option value="adversarial">Adversarial</option>
+                  <option value="deterministic">Deterministic</option>
+                </select>
+              </label>
+              <button id="searchBtn" class="btn btn-accent">Run Search</button>
+            </div>
+          </div>
+
+          <div class="summary-strip">
+            <div class="summary-cell">
+              <span class="kpi-label">SELECTED WINNER</span>
+              <strong class="mono" id="searchWinner">—</strong>
+              <span class="kpi-sub mono" id="searchWinnerInfo">No search trace loaded</span>
+            </div>
+            <div class="summary-cell">
+              <span class="kpi-label">VS FIXED TILED (95% CI)</span>
+              <strong class="mono good" id="searchSpeedup">—</strong>
+              <span class="kpi-sub mono" id="searchSpeedupCi">Paired interleaved ratio</span>
+            </div>
+            <div class="summary-cell">
+              <span class="kpi-label">VS cuBLAS FP32 (95% CI)</span>
+              <strong class="mono" id="searchBlas">—</strong>
+              <span class="kpi-sub mono" id="searchBlasCi">Fraction of vendor peak</span>
+            </div>
+          </div>
+
+          <div class="status-bar">
+            <span id="searchProgress" role="status" class="mono">Ready</span>
+            <button class="btn btn-ghost" id="searchExport" disabled>Export Search JSON</button>
+          </div>
+
+          <div class="table-wrap">
+            <table id="searchTable">
+              <thead>
+                <tr>
+                  <th>#</th>
+                  <th>CONFIGURATION</th>
+                  <th>LATENCY (ms)</th>
+                  <th>THROUGHPUT</th>
+                  <th>REGS / OCC</th>
+                  <th>CPU FP64 ERR</th>
+                  <th>STATUS</th>
+                </tr>
+              </thead>
+              <tbody id="searchRows">
+                <tr><td colspan="7" class="empty">Run a search to inspect measured configurations.</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
+
+        <!-- Holdout Generalization Evaluation -->
+        <section id="holdout" class="card section-gap">
+          <div class="card-head">
+            <div>
+              <div class="kicker">OUT-OF-SEARCH-SIZE GENERALIZATION</div>
+              <h2>Frozen-Winner Holdout Evaluation</h2>
+              <p class="muted" id="evalMeta">Evaluated via <code>python3 -m optimizer.evaluate</code> across unseen &amp; odd matrix sizes.</p>
+            </div>
+            <button class="btn btn-ghost" id="evalExport" disabled>Export Eval JSON</button>
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>N</th>
+                  <th>WINNER (ms)</th>
+                  <th>THROUGHPUT</th>
+                  <th>VS FIXED TILED (95% CI)</th>
+                  <th>VS cuBLAS (95% CI)</th>
+                  <th>CPU FP64 ERR</th>
+                  <th>GATE</th>
+                </tr>
+              </thead>
+              <tbody id="evalRows">
+                <tr><td colspan="7" class="empty">No frozen-winner holdout evaluation found yet.</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
+
+        <!-- Baseline History + Environment -->
+        <section class="split-grid section-gap">
+          <div class="card" id="benchmarks">
+            <div class="card-head">
+              <div>
+                <div class="kicker">BASELINE BENCHMARKS</div>
+                <h2>Recorded Preset Runs</h2>
+              </div>
+              <button class="btn btn-ghost" id="exportBtn" disabled>Export JSON</button>
+            </div>
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th>N</th>
+                    <th>NAIVE</th>
+                    <th>TILED</th>
+                    <th>cuBLAS</th>
+                    <th>TILED / NAIVE</th>
+                    <th>GATE</th>
+                  </tr>
+                </thead>
+                <tbody id="resultsTable">
+                  <tr><td colspan="6" class="empty">No baseline runs recorded yet.</td></tr>
+                </tbody>
+              </table>
+            </div>
+            <div class="card-foot">
+              <span id="runInfo">Atomic JSON records stored locally under results/.</span>
+            </div>
+          </div>
+
+          <div class="card" id="environment">
+            <div class="card-head">
+              <div>
+                <div class="kicker">SYSTEM AUDIT</div>
+                <h2>Execution Environment</h2>
+              </div>
+            </div>
+            <div class="env-list" id="envList">
+              <div class="env-row"><span>Status</span><strong>Connecting…</strong></div>
+            </div>
+          </div>
+        </section>
+
+        <footer class="footer">
+          <span>KernelForge · Reproducible CUDA Research Workbench</span>
+          <span>All numbers measured locally on connected silicon — never fabricated.</span>
+        </footer>
+      </div>
+    </main>
+  </div>
+
+  <div id="toast" role="status" aria-live="polite"></div>
+  <script src="/app.js" defer></script>
+</body>
+</html>

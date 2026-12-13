@@ -1,0 +1,11 @@
+/build/
+/results/*.json
+__pycache__/
+*.pyc
+.venv/
+*.egg-info/
+.env
+/results/optimization/
+/results/evaluation/
+/analysis/target/
+*.log

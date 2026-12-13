@@ -1,0 +1,6 @@
+.git
+results
+build
+__pycache__
+*.pyc
+*.zip

@@ -1,0 +1,12 @@
+services:
+  kernelforge:
+    build: .
+    image: kernelforge:local
+    gpus: all
+    ports:
+      - "127.0.0.1:8765:8765"
+    volumes:
+      - ./results:/app/results
+    security_opt:
+      - no-new-privileges:true
+    init: true

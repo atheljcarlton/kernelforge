@@ -1,0 +1,13 @@
+[project]
+name = "kernelforge"
+version = "0.2.0"
+description = "GPU benchmarking workbench and interactive research dashboard"
+requires-python = ">=3.10"
+license = "MIT"
+
+[build-system]
+requires = ["setuptools>=75"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools]
+packages = ["backend", "optimizer"]
