@@ -82,18 +82,11 @@ code {
   border-bottom: 1px solid var(--border);
 }
 
-.brand-mark {
-  width: 32px;
-  height: 32px;
-  border-radius: 7px;
-  background: #e6ebf2;
-  color: #0b0d10;
-  display: grid;
-  place-items: center;
-  font-family: var(--font-mono);
-  font-weight: 700;
-  font-size: 13px;
-  letter-spacing: -0.5px;
+.brand-mascot {
+  width: 42px;
+  height: auto;
+  image-rendering: pixelated;
+  flex: none;
 }
 
 .brand-title {
